@@ -6,6 +6,7 @@ import signal
 import sqlite3
 import uuid
 import aiohttp
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
@@ -101,7 +102,7 @@ class AdminStates(StatesGroup):
 
 class SupportState(StatesGroup):
     waiting_message = State()
-  def get_api_settings():
+    def get_api_settings():
     cur.execute(
         """
         SELECT provider, pay_api_key, reset_api_url, reset_api_key, reset_http_method
@@ -249,9 +250,7 @@ async def deliver_stock_key_for_order(bot: Bot, order_id: int) -> tuple[bool, st
         pass
 
     return True, msg
-
-
-def main_menu(user_id: int) -> InlineKeyboardMarkup:
+                        def main_menu(user_id: int) -> InlineKeyboardMarkup:
     rows = [
         [
             InlineKeyboardButton(text="🛍 Products", callback_data="menu_products"),
@@ -288,7 +287,9 @@ def admin_menu() -> InlineKeyboardMarkup:
 
 
 dp = Dispatcher()
-          @dp.message(Command("start"))
+
+
+@dp.message(Command("start"))
 async def cmd_start(message: Message):
     await message.answer(
         "Welcome! Niche se option choose karo:",
@@ -361,8 +362,6 @@ async def cb_adm_rem_prod_list(callback: CallbackQuery):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=kb),
     )
     await callback.answer()
-
-
 @dp.callback_query(F.data.startswith("rem_prod_ask_"))
 async def cb_rem_prod_ask(callback: CallbackQuery):
     if callback.from_user.id not in ADMIN_IDS:
@@ -620,7 +619,7 @@ async def cb_adm_stats(callback: CallbackQuery):
         reply_markup=admin_menu(),
     )
     await callback.answer()
-  @dp.callback_query(F.data == "menu_products")
+    @dp.callback_query(F.data == "menu_products")
 async def cb_products(callback: CallbackQuery):
     cur.execute("SELECT id, name, price, days FROM products WHERE is_active = 1")
     products = cur.fetchall()
@@ -830,12 +829,31 @@ async def cb_back_main(callback: CallbackQuery):
     await callback.answer()
 
 
+async def start_keepalive_web_server():
+    app = web.Application()
+
+    async def health(request):
+        return web.Response(text="Bot is running!")
+
+    app.router.add_get("/", health)
+    app.router.add_get("/health", health)
+
+    port = int(os.getenv("PORT", "10000"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    logger.info(f"Keep-alive web server listening on port {port}")
+    return runner
+
+
 async def main():
     if not BOT_TOKEN:
         logger.error("BOT_TOKEN environment variable set nahi hai!")
         return
 
     bot = Bot(token=BOT_TOKEN)
+    web_runner = await start_keepalive_web_server()
     loop = asyncio.get_running_loop()
     stop_event = asyncio.Event()
 
@@ -860,10 +878,11 @@ async def main():
             pass
 
     await bot.session.close()
+    await web_runner.cleanup()
     conn.close()
     logger.info("Bot stopped cleanly.")
 
 
 if __name__ == "__main__":
     asyncio.run(main())
-  
+        
