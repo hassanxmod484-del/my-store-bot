@@ -102,7 +102,9 @@ class AdminStates(StatesGroup):
 
 class SupportState(StatesGroup):
     waiting_message = State()
-    def get_api_settings():
+
+
+def get_api_settings():
     cur.execute(
         """
         SELECT provider, pay_api_key, reset_api_url, reset_api_key, reset_http_method
@@ -110,6 +112,7 @@ class SupportState(StatesGroup):
         """
     )
     return cur.fetchone()
+    
 
 
 def get_available_stock_count(product_id: int) -> int:
